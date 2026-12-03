@@ -11,7 +11,7 @@ API_KEY = os.environ.get("GEMINI_API_KEY")
 if not API_KEY:
      raise SystemExit("no key :(")
 
-# ---------- Theme ---------- made by claude
+# ---------- Theme ---------- made by claude ai
 BG = "#1E1E2E"
 SURFACE = "#2A2A3C"
 SURFACE_HOVER = "#34344A"
