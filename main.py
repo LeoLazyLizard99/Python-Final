@@ -53,7 +53,7 @@ class Window():
 
         self.window.mainloop()
 
-#claude made
+#claude made the style
     def setup_style(self):
                 style = ttk.Style()
                 style.theme_use("clam")   # default theme ignores most color settings
