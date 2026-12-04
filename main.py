@@ -5,6 +5,7 @@ from importlib.metadata import version
 from getpass import getpass
 import os
 import json
+import sqlite3
 
 
 API_KEY = os.environ.get("GEMINI_API_KEY")
@@ -27,6 +28,16 @@ FONT_BOLD = ("Segoe UI", 11, "bold")
 FONT_HEADING = ("Segoe UI", 16, "bold")
 FONT_BIG = ("Segoe UI", 32, "bold")
 
+#make database file (claude helped)
+DB_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "language_results.db")
+
+#dificulty setting
+Deficulty_hints = {
+     "Easy":"Use very common words and short simple sentences.",
+     "Medium":"Use less basic words and longer sentences with some past or future tense.",
+     "Hard":"Use challenging words or expressions and complex sentences."
+}
+
 class Window():
 
     def __init__(self):
@@ -38,6 +49,10 @@ class Window():
         #states
         self.lang = ""
         self.words = []
+        self.questions = []
+        self.user_answers = []
+        self.difficulty = "Easy"
+        self.topic = ""
         self.flash_index = 0
         self.q_index = 0
         self.correct = 0
@@ -89,6 +104,17 @@ class Window():
         self.text_entery = self.make_entery(self.start_screen)
         self.text_entery.grid(row=2, column=0, sticky=W, padx=20, pady=5, ipady=6)
 
+        Label(self.start_screen, text="Pick or type a topic: ", bg=BG, fg=MUTED, font=FONT_BODY).grid(row=3, column=0, sticky=W, padx=20, pady=(10, 4))
+
+        self.topic_box = ttk.Combobox(self.start_screen, width=19, font=FONT_BODY, values=["food", "travel", "school", "everyday conversations"])
+        self.topic_box.grid(row=4, column=0, sticky=W, padx=20, pady=5, ipady=4)
+
+        Label(self.start_screen, text="Difficulty: ", bg=BG, fg=MUTED, font=FONT_BODY).grid(row=5, column=0, sticky=W, padx=20, pady=(10, 4))
+
+        self.difficulty_box = ttk.Combobox(self.start_screen, width=19, font=FONT_BODY, state="readonly", values=["Easy", "Medium", "Hard"])
+        self.difficulty_box.current(0)
+        self.difficulty_box.grid(row=6, column=0, sticky=W, padx=20, pady=5, ipady=4)
+
         self.make_button(self.start_screen, "Submit", self.handle_click).grid(row=3, column=0, sticky=W, padx=20, pady=10, ipady=4)
 
         self.output = Text(self.start_screen, width=75, height=7, wrap=WORD, bg=SURFACE, fg=TEXT, insertbackground=TEXT, relief=FLAT, font=FONT_BODY, padx=14, pady=12, highlightthickness=0)
@@ -101,13 +127,15 @@ class Window():
     def handle_click(self):
                 self.output.delete("1.0","end")
                 language = self.text_entery.get().strip()
+                topic = self.topic_box.get().strip()
 
-                if not language:
-                     self.output.insert(END, "Language first, then you can continue")
+                if not language or not topic:
+                     self.output.insert(END, "Language and topic first, then you can continue")
                      self.cont_buton.grid_remove()
                      return
 
                 self.language = language
+                self.topic = topic
                 try:
                      client = genai.Client(api_key=API_KEY)
                      response = client.models.generate_content(
@@ -125,7 +153,9 @@ class Window():
         #self.next_button.config
         self.window.update_idletasks()
 
-        words = self.get_words(self.language)
+        self.difficulty = self.difficulty_box.get()
+
+        words = self.get_words(self.language, self.topic, self.difficulty)
         label = f"Learning: {self.language.title()}"
         self.words = words
         self.flash_index = 0
@@ -272,44 +302,73 @@ class Window():
               )
 
 
-    def get_words(self, language):
+#ask gemini stuff
+
+    def ask_gemini_json(self, prompt):
+         client = genai.Client(api_key=API_KEY)
+         response = client.models.generate_content(
+              modle = "gemini-3.5-flash-lite",
+              contents=prompt,
+              config={"response_mime_type": "application/json"}
+         )
+         text = response.text.replace("```json", "").replace("```", "").strip()
+         return json.loads(text)
+
+
+    def get_quiz(self, words):
+         word_list = [{"word": w[0], "translation": w[1], "sentance": w[2]} for w in words]
+         #made with claude
+         prompt = (
+            f"Make a multiple choice quiz using only these {self.language} vocabulary words: "
+            f"{json.dumps(word_list, ensure_ascii=False)} "
+            f"The learner is at {self.difficulty} level, so match that difficulty. "
+            "Write 8 questions. 4 ask for the correct English translation of a word. "
+            "4 are complete-the-sentence questions: write a sentence in "
+            f"{self.language} with the missing word shown as _____, put its English meaning in "
+            f"parentheses after it, and make the choices {self.language} words. "
+            "Return only a JSON array of objects with the keys "
+            '"question" (text that includes the instruction), "choices" (4 different strings, '
+            'only one correct) and "answer" (copied exactly from choices).'  
+         )
+
+         try:
+              questions = []
+              for item in self.ask_gemini_json(prompt):
+                   question = str(item["question"]).strip()
+                   choices = [str(c).strip() for c in item["choices"]]
+                   answer = str(item["answer"]).strip()
+
+                   if question and len(set(choices)) == 4 and len(choices) == 4 and answer in choices:
+                        questions.append({"question": question, "choices": choices, "answer": answer})
+              return questions if len(questions) >= 5 else None
+         except Exception as error:
+              print("ruh roh questions went wrong for a reason... here you go: ", error)
+              return None
+
+
+    def get_words(self, language, topic, difficulty):
         #prompt was generated using claude
         prompt = (
-            f"Give me 10 common beginner vocabulary words in {language}. "
-            "Return only a JSON array of exactly 10 objects. Each object has two keys: "
-            '"word" (the word in that language) and "translation" (its English meaning). '
-            "The translation must be one common English word or short phrase, "
-            "all lowercase, with no punctuation or parentheses."
+            f"Give me 10 {difficulty} vocabulary words in {language} about the topic: {topic}. "
+            f"{Deficulty_hints[difficulty]} "
+            "Return only a JSON array of exactly 10 objects. Each object has four keys: "
+            '"word" (the word in that language), "translation" (its English meaning), '
+            '"sentence" (a sentence in that language using the word) and '
+            '"sentence_translation" (the English translation of that sentence).'
         )
 
         try:
-            client = genai.Client(api_key=API_KEY)
-            response = client.models.generate_content(
-                model="gemini-3.5-flash-lite",
-                contents=prompt,
-                config={"response_mime_type": "application/json"}
-            )
-            text = response.text.replace("'''json", "").replace("```", "").strip()   #claude helped with this part
-
-            data = json.loads(text)
-
             words = []
-
-            for item in data:
-                word = str(item["word"]).strip()
-                meaning = str(item["translation"]).strip().lower()
-                if word and meaning:
-                    words.append((word, meaning))
-            return words[:10] if len(words) >= 3 else None
+            for item in self.ask_gemini_json(prompt):
+                 row = tuple(str(item[key]).strip() for key in ("word", "translation", "sentance","sentance_translation"))
+                 if all(row):
+                      words.append(row)
+            return words[:10] if len(words) >= 10 else None
         except Exception as error:
-            print("could not generate words for reason: ", error)
-            return None
+             print("errrroooorrrr ruh roh.. here it is -> ", error)
+             return None
 
 
-   
-    
-
-    
 
 if __name__ == "__main__":
 
