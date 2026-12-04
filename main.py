@@ -6,6 +6,7 @@ from getpass import getpass
 import os
 import json
 import sqlite3
+import random
 
 
 API_KEY = os.environ.get("GEMINI_API_KEY")
@@ -47,6 +48,7 @@ class Window():
         self.window.geometry("700x520")
 
         #states
+        self.session_id = None
         self.lang = ""
         self.words = []
         self.questions = []
@@ -193,7 +195,30 @@ class Window():
         self.make_vocab_tab()
         self.make_quiz_tab()
         self.make_progress_tab()
-        
+
+    def make_text_box(self, parent, height=15):
+         frame = Frame(parent, bg=BG)
+         scrollbar = ttk.Scrollbar(frame, orient=VERTICAL)
+         box = Text(frame, width=40, height=height, wrap=WORD, bg=SURFACE, fg=TEXT, relief=FLAT, font=FONT_BODY, padx=14, pady=12, highlightthickness=0, yscrollcommand=scrollbar.set, state=DISABLED)
+         scrollbar.congig(command=box.yview)
+         scrollbar.pack(side=RIGHT, fill=Y)
+         box.pack(side=LEFT, fill=BOTH, expand=True)
+         box.tag_config("word", foreground=ACCENT, font=FONT_BOLD)
+         box.tag_config("muted", foreground=ACCENT)
+         box.tag_config("good", foreground=SUCCESS)
+         box.tag_config("bad", foreground=ERROR)
+         return frame, box
+
+    def clear_box(self, box):
+         box.config(state=NORMAL)
+         box.delete("1.0", END)
+         box.config(state=DISABLED)
+
+    def add_text(self, box, text, tag=None):
+         box.config(state=NORMAL)
+         box.insert(END, text, tag)
+         box.config(state=DISABLED)
+    
 #vocab tab
     def make_vocab_tab(self):
         Label(self.vocab_tab, text="It's vocab practice time :3 !", bg=BG, fg=MUTED, font=FONT_BIG).pack(pady=(40, 4))
@@ -221,58 +246,130 @@ class Window():
         self.flash_index = (self.flash_index + 1) % len(self.words)
         self.show_flashcard()
 
+
+#sentance tab
+
+    def make_sentance_tab(self):
+         Label(self.sentance_tab, text="Words in sentences :3", bg=BG, fg=MUTED, font=FONT_BODY).pack(pady=(12, 4))
+         frame, self.sentane_box = self.make_text_box(self.sentance_tab)
+         frame.pack(fill=BOTH, expand=True, padx=20, pady=(4, 20))
+
+    def show_sentance(self):
+         self.clear_box(self.sentane_box)
+         for number, (word, meaning, sentance, sentance_meaning) in enumerate(self.words, start=1):
+              self.add_text(self.sentane_box, f"{number}. {word} = {meaning}\n", "word")
+              self.add_text(self.sentane_box, f"{sentance}\n")
+              self.add_text(self.sentane_box, f"{self.sentane_meaning}\n\n", "muted")
+
    
 # everything quiz tab related
 
     def make_quiz_tab(self):
-        Label(self.quiz_tab, text="Translate the word", bg=BG, fg=MUTED, font=FONT_BODY).pack(pady=(40, 4))
+        self.quiz_frame = Frame(self.quiz_tab, bg=BG)
+        self.results_frame = Frame(self.quiz_tab, bg=BG)
 
-        self.word_label = Label(self.quiz_tab, text="", bg=BG, fg=TEXT, font=FONT_BIG)
-        self.word_label.pack(pady=(0, 20))
+        self.number_label = Label(self.quiz_frame, text="", bg=BG, fg=MUTED, font=FONT_BODY)
+        self.number_label.pack(pady=(0, 16))
 
-        self.answer_entry = self.make_entery(self.quiz_tab, width=28)
-        self.answer_entry.pack(pady=(0, 20))
-        self.answer_entry.bind("<Return>", lambda e: self.check_answer())
+        self.word_label = Label(self.quiz_frame, text="", bg=BG, fg=TEXT, font=FONT_HEADING, wraplength=640)
+        self.word_label.pack(pady=(0, 16))
 
-        self.feedback = Label(self.quiz_tab, text="", bg=BG, fg=MUTED, font=FONT_BODY)
-        self.feedback.pack(pady=(0, 15))
+        self.choice = StringVar()
+        self.choice_buttons = []
+        for i in range(4):
+             button = Radiobutton(self.quiz_frame, variable=self.choice, bg=SURFACE, fg=TEXT, selectcolor=BG, activebackground=SURFACE_HOVER, activeforeground=TEXT, fon=FONT_BODY, anchor=W, width=40, padx=10, highlightthickness=0)
+             button.pack(pady=3,ipady=3)
+             self.choice_buttons.append(button)
 
-        buttons = Frame(self.quiz_tab, bg=BG)
+
+        self.feedback = Label(self.quiz_frame, text="", bg=BG, fg=MUTED, font=FONT_BODY, wraplength=640)
+        self.feedback.pack(pady=10)
+
+        buttons = Frame(self.quiz_frame, bg=BG)
         buttons.pack()
 
-        self.make_button(buttons, "Check", self.check_answer).pack(side=LEFT, padx=6, ipady=4)
-        self.make_button(buttons, "Next", self.next_question, primary=False).pack(side=LEFT, padx=6, pady=4)
+        self.make_button(buttons, "Submit", self.check_answer).pack(side=LEFT, padx=6, ipady=4)
+        self.make_button(buttons, "Next", self.next_question, primary=False).pack(side=LEFT, padx=6, ipady=4)
+
+        self.score_label = Label(self.results_frame, text="", bg=BG, fg= ACCENT, font=FONT_HEADING)
+        self.score_label.pack(pady=(16, 8))
+
+        self.make_button(self.results_frame, "Try Again :3", self.start_quiz).pack(side=BOTTOM, pady=(4, 16), ipady=4)
+        frame, self.results_box = self.make_text_box(self.results_frame, height=10)
+        frame.pack(fill=BOTH, expand=True, padx=20, padx=4)
+
+    def start_quiz(self):
+         for tab in (self.vocab_tab, self.sentance_tab, self.quiz_tab, self.progress_tab):
+              self.tabs.tab(tab, state="normal")
+         random.shuffle(self.quextions)
+         self.q_index = 0
+         self.correct = 0
+         self.attempted = 0
+         self.user_answers = []
+         self.results_frame.pack_forget()
+         self.quiz_frame.pack(fill=BOTH, expand=True)
+         self.update_progress()
+         self.show_question()
 
 
     def show_question(self):
-         self.word_label.config(text=self.words[self.q_index][0])
-         self.answer_entry.delete(0,END)
-         self.answer_entry.config(highlightbackground=SURFACE_HOVER)
-         self.feedback.config(text="")
+         question = self.questions[self.q_index]
+         self.number_label.config(text=f"Quesxtion {self.q_index + 1} of {len(self.questions)}")
+         self.word_label.config(text=question["question"])
+         self.choice.set("")
+         choices = random.sample(question["choices"], len(question["choices"]))
+         for button, text in zip(self.choice_buttons, choices):
+              button.config(text=text, value=text, state=NORMAL)
+         self.feedback.config(text="", fg=MUTED)
          self.answered = False
 
     def check_answer(self):
          if self.answered:
               return
+         guess = self.choice.get()
+         if not guess:
+              self.feedback.config(text="pick an answer first :3", fg=MUTED)
+              return
+
          self.answered = True
-         guess = self.answer_entry.get().strip().lower()
-         answer = self.words[self.q_index][1]
+         answer = self.questions[self.q_index]["answer"]
+         self.user_answers.append(guess)
          self.attempted += 1
+         for button in self.choice_buttons:
+              button.config(state=DISABLED)
 
          if guess == answer:
-             self.correct += 1
-             self.answer_entry.config(highlightbackground=SUCCESS)
-             self.feedback.config(text=f"yup :3", fg=SUCCESS)
+              self.correct += 1
+              self.feedback.config(text="Correcto :3", fg=SUCCESS)
          else:
-              self.answer_entry.config(highlightbackground=ERROR)
-              self.feedback.config(text=f"Nope, that not right. it was {answer} :3", fg=ERROR)
+              self.feedback.config(text=f"Incorrect buzzer... the correct answer was {answer}", fg=ERROR)
 
          self.update_progress()
 
+         if self.attempted == len(self.questions):
+              #save score
+              pass
+
     def next_question(self):
-         self.q_index = (self.q_index + 1) % len(self.words)
-         self.show_question()
-         self.answer_entry.focus()
+         if not self.answered:
+              self.feedback.config(text="submit an answer first :3", fg=MUTED)
+              return
+         if self.q_index + 1 < len(self.questions):
+              self.q_index += 1
+              self.show_question()
+         else:
+              pass #show result
+
+    def show_result(self):
+         self.quiz_frame.pack_forget()
+         self.results_frame.pack(fill=BOTH, expand=True)
+         self.score_label.config(text=f"Final score: {self.correct} / {len(self.questions)}")
+         self.clear_box(self.results_box)
+         for number, (question, guess) in enumerate(zip(self.questions, self.user_answers), start=1):
+              self.add_text(self.results_box, f"{number}. {question['question']}\n", "word")
+              tag = "good" if guess == question["answer"] else = "bad"
+              self.add_text(self.results_box, f"Your answer: {guess}\n", tag)
+              self.add_text(self.results_boxm, f"Correct answer: {question['answer']}\n\n")
 
 
 #a proggress tab
@@ -297,10 +394,82 @@ class Window():
          accuracy = (self.correct / self.attempted * 100) if self.attempted else 0
          self.accuracy_label.config(text=f"{accuracy:.0f}%")
          self.progress_bar["value"] = accuracy
-         self.stats_label.config(
-              text=f"{self.correct} correct out of {self.answered} attempted :3"
-              )
+         self.stats_label.config(text=f"{self.correct} correct out of {self.answered} attempted :3")
 
+
+#saved tab
+
+    def make_saved_tab(self):
+         Label(self.saved_tab, text="Click a lesson to review it", bg=BG, fg=MUTED, font=FONT_BODY).pack(pady=(12, 4))
+
+         self.saved_list = Listbox(self.saved_tab, height=6, bg=SURFACE, fg=TEXT, selectbackground=ACCENT, selectforeground=BG, relief=FLAT, font=FONT_BODY, highlightthickness=0, exportselection=False)
+         self.saved_list.pack(fill=X, padx=20, pady=4)
+         self.saved_list.bind("<<ListboxSelect>>", self.show_saved_lesson)
+
+         frame, self.saved_box = self.make_text_box(self.saved_tab, height=10)
+         frame.pack(fill=BOTH, expand=True, padx=20, pady=(4, 20))
+         self.saved_ids = []
+
+    def show_saved_list(self):
+         db = sqlite3.connect(DB_FILE)
+         rows = db.execute("SELECT id, language, topic, difficulty, created FROM lessons ORDER BY id DESC").fetchall()
+         db.close()
+
+         self.saved_list.delete(0, END)
+         self.clear_box(self.saved_box)
+         self.saved_ids = []
+         for lesson_id, language, topic, difficulty, created in rows:
+              self.saved_ids.append(lesson_id)
+              self.saved_list.insert(END, f"{created}  {language.title()} - {topic.title()} ({difficulty})")
+
+    def show_saved_lesson(self, event):
+         selected = self.saved_list.curselection()
+         if not selected:
+              return
+         lesson_id = self.saved_ids[selected[0]]
+
+         db = sqlite3.connect(DB_FILE)
+         scores = db.execute("SELECT score, total, taken FROM scored WHERE leson_id = ?", (lesson_id,)).fetchall()
+         words = db.execute("SELECT word, translation, sentance, sentance_translation FROM words WHERE lesson_id = ?", (lesson_id,)).fetchall()
+         db.close()
+
+         self.clear_box(self.saved_box)
+         self.add_text(self.saved_box, "Quiz scored \n", "word")
+         if not scores:
+              self.add_text(self.saved_box, "No finished quiz yet\n", "muted")
+         for score, total, taken in scores:
+              self.add_text(self.saved_box, f"{taken}: {score} / {total}\n")
+
+         self.add_text(self.saved_box, "\nVocabulary\n")
+         for word, meaning, sentance, sentance_meaning in words:
+              self.add_text(self.saved_box, f"{word} = {meaning}\n")
+              self.add_text(self.saved_box, f"{sentance} ({sentance_meaning})\n\n", "muted")
+
+
+#setup database
+    def setup_database(self):
+         db = sqlite3.connect(DB_FILE)
+         db.execute("""CREATE TABLE IF NOT EXSIST lessons (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         language TEXT, topic TEXT, created TEXT)""")
+
+         columns = [row[1] for row in db.execute("PRAGMA table_info(lessons)")]
+         if "difficulty" not in columns:
+              db.execute("ALTER TABLE lesson ADD COLUMN difficulty TEXT DEFAULT 'Easy'")
+         db.execute("""CREATE TABLE IF NOT EXISTS words (
+                        lesson_id INTEGER, word TEXT, translation TEXT,
+                        sentence TEXT, sentence_translation TEXT)""")
+         db.execute("""CREATE TABLE IF NOT EXISTS scores (
+                        lesson_id INTEGER, score INTEGER, total INTEGER, taken TEXT)""")
+         db.commit()
+         db.close()
+
+
+    def save_lesson(self):
+         pass
+
+    def save_score(self):
+         pass
 
 #ask gemini stuff
 
