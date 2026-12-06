@@ -45,7 +45,7 @@ class Window():
         self.window = Tk()
         self.window.configure(bg=BG)
         self.window.title("Lenguage learning :3")
-        self.window.geometry("700x520")
+        self.window.geometry("760x650")
 
         #states
         self.session_id = None
@@ -118,13 +118,13 @@ class Window():
         self.difficulty_box.current(0)
         self.difficulty_box.grid(row=6, column=0, sticky=W, padx=20, pady=5, ipady=4)
 
-        self.make_button(self.start_screen, "Submit", self.handle_click).grid(row=3, column=0, sticky=W, padx=20, pady=10, ipady=4)
+        self.make_button(self.start_screen, "Submit", self.handle_click).grid(row=7, column=0, sticky=W, padx=20, pady=10, ipady=4)
 
         self.output = Text(self.start_screen, width=75, height=7, wrap=WORD, bg=SURFACE, fg=TEXT, insertbackground=TEXT, relief=FLAT, font=FONT_BODY, padx=14, pady=12, highlightthickness=0)
-        self.output.grid(row=7, column=0, columnspan=2, sticky=W, padx=20, pady=(10, 20))
+        self.output.grid(row=8, column=0, columnspan=2, sticky=W, padx=20, pady=(10, 20))
 
         self.cont_buton = self.make_button(self.start_screen, "Continue", self.goto_main)
-        self.cont_buton.grid(row=8,column=0, sticky=W, padx=20, ipady=4)
+        self.cont_buton.grid(row=9,column=0, sticky=W, padx=20, ipady=4)
         self.cont_buton.grid_remove()
 
     def handle_click(self):
@@ -181,7 +181,7 @@ class Window():
 
         self.show_flashcard()
         self.show_sentance()
-        self.start_quiz()
+        self.show_quiz_intro()
         self.show_saved_list()
         self.tabs.select(self.vocab_tab)
 
@@ -194,6 +194,7 @@ class Window():
         self.output.delete("1.0", "end")
         self.cont_buton.grid_remove()
         self.start_screen.pack(fill=BOTH, expand=True)
+        self.show_quiz_intro()
 
     def make_main_screen(self):
         self.main_screen = Frame(self.window, bg=BG)
@@ -296,11 +297,17 @@ class Window():
 # everything quiz tab related
 
     def make_quiz_tab(self):
+        self.intro_frame = Frame(self.quiz_tab, bg=BG)
         self.quiz_frame = Frame(self.quiz_tab, bg=BG)
         self.results_frame = Frame(self.quiz_tab, bg=BG)
 
+        Label(self.intro_frame, text="Ready for quiz? :3", bg=BG, fg=TEXT, font=FONT_HEADING).pack(pady=(60, 8))
+        Label(self.intro_frame, text="Look over the Sentace and Vocab tabs first.\nOnce you start the other tabs will be locked untill you finish", bg=BG, fg=MUTED, font=FONT_BODY).pack(pady=(0, 20))
+        self.make_button(self.intro_frame, "Start Quiz :3", self.start_quiz).pack(ipady=4)
+
+
         self.number_label = Label(self.quiz_frame, text="", bg=BG, fg=MUTED, font=FONT_BODY)
-        self.number_label.pack(pady=(0, 16))
+        self.number_label.pack(pady=(20, 8))
 
         self.word_label = Label(self.quiz_frame, text="", bg=BG, fg=TEXT, font=FONT_HEADING, wraplength=640)
         self.word_label.pack(pady=(0, 16))
@@ -321,6 +328,7 @@ class Window():
 
         self.make_button(buttons, "Submit", self.check_answer).pack(side=LEFT, padx=6, ipady=4)
         self.make_button(buttons, "Next", self.next_question, primary=False).pack(side=LEFT, padx=6, ipady=4)
+        self.make_button(buttons, "exit Quiz", self.show_quiz_intro, primary=False).pack(side=LEFT, padx=6, ipady=4)
 
         self.score_label = Label(self.results_frame, text="", bg=BG, fg= ACCENT, font=FONT_HEADING)
         self.score_label.pack(pady=(16, 8))
@@ -330,8 +338,8 @@ class Window():
         frame.pack(fill=BOTH, expand=True, padx=20, pady=4)
 
     def start_quiz(self):
-         for tab in (self.vocab_tab, self.sentence_tab, self.quiz_tab, self.progress_tab):
-              self.tabs.tab(tab, state="normal")
+         self.set_tabs_locked(True)
+         self.intro_frame.pack_forget()
          random.shuffle(self.questions)
          self.q_index = 0
          self.correct = 0
@@ -341,6 +349,20 @@ class Window():
          self.quiz_frame.pack(fill=BOTH, expand=True)
          self.update_progress()
          self.show_question()
+
+    def set_tabs_locked(self, locked):
+         state = "disabled" if locked else "normal"
+         for tab in (self.vocab_tab, self.sentence_tab, self.progress_tab, self.saved_tab):
+              self.tabs.tab(tab, state=state)
+
+    def show_quiz_intro(self):
+         self.set_tabs_locked(False)
+         self.correct = 0
+         self.attempted = 0
+         self.update_progress()
+         self.quiz_frame.pack_forget()
+         self.results_frame.pack_forget()
+         self.intro_frame.pack(fill=BOTH, expand=True)
 
 
     def show_question(self):
@@ -393,6 +415,7 @@ class Window():
               self.show_result()
 
     def show_result(self):
+         self.set_tabs_locked(False)
          self.quiz_frame.pack_forget()
          self.results_frame.pack(fill=BOTH, expand=True)
          self.score_label.config(text=f"Final score: {self.correct} / {len(self.questions)}")
