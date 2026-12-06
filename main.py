@@ -61,6 +61,7 @@ class Window():
         self.attempted = 0
         self.answered = False
 
+        self.setup_database()
         self.setup_style()
 
         self.make_start_screen()
@@ -179,7 +180,7 @@ class Window():
         self.main_screen.pack(fill=BOTH, expand=True)
 
         self.show_flashcard()
-        self.show_sentences()
+        self.show_sentance()
         self.start_quiz()
         self.show_saved_list()
         self.tabs.select(self.vocab_tab)
@@ -187,26 +188,44 @@ class Window():
 
     
 #main screen
+
+    def goto_start(self):
+        self.main_screen.pack_forget()
+        self.output.delete("1.0", "end")
+        self.cont_buton.grid_remove()
+        self.start_screen.pack(fill=BOTH, expand=True)
+
     def make_main_screen(self):
         self.main_screen = Frame(self.window, bg=BG)
 
+        top = Frame(self.main_screen, bg=BG)
+        top.pack(fill=X, padx=20, pady=(16, 8))
+
         self.lang_lable = Label(self.main_screen, text="", bg=BG, fg=ACCENT, font=FONT_HEADING)
         self.lang_lable.pack(anchor=W, padx=20, pady=(16, 8))
+
+        self.make_button(top, "New Lesson", self.goto_start, primary=False).pack(side=RIGHT, ipady=2)
 
         self.tabs = ttk.Notebook(self.main_screen)
         self.tabs.pack(fill=BOTH, expand=True)
 
         self.vocab_tab = Frame(self.tabs, bg=BG)
+        self.sentence_tab = Frame(self.tabs, bg=BG)
         self.quiz_tab = Frame(self.tabs, bg=BG)
         self.progress_tab = Frame(self.tabs, bg=BG)
+        self.saved_tab = Frame(self.tabs, bg=BG)
 
         self.tabs.add(self.vocab_tab, text="Vocabulary")
+        self.tabs.add(self.sentence_tab, text="Sentence")
         self.tabs.add(self.quiz_tab, text="Quizzes")
         self.tabs.add(self.progress_tab, text="Proggress")
+        self.tabs.add(self.saved_tab, text="Saved")
 
         self.make_vocab_tab()
+        self.make_sentance_tab()
         self.make_quiz_tab()
         self.make_progress_tab()
+        self.make_saved_tab()
 
     def make_text_box(self, parent, height=15):
          frame = Frame(parent, bg=BG)
@@ -262,16 +281,16 @@ class Window():
 #sentance tab
 
     def make_sentance_tab(self):
-         Label(self.sentance_tab, text="Words in sentences :3", bg=BG, fg=MUTED, font=FONT_BODY).pack(pady=(12, 4))
-         frame, self.sentane_box = self.make_text_box(self.sentance_tab)
+         Label(self.sentence_tab, text="Words in sentences :3", bg=BG, fg=MUTED, font=FONT_BODY).pack(pady=(12, 4))
+         frame, self.sentence_box = self.make_text_box(self.sentence_tab)
          frame.pack(fill=BOTH, expand=True, padx=20, pady=(4, 20))
 
     def show_sentance(self):
-         self.clear_box(self.sentane_box)
+         self.clear_box(self.sentence_box)
          for number, (word, meaning, sentance, sentance_meaning) in enumerate(self.words, start=1):
-              self.add_text(self.sentane_box, f"{number}. {word} = {meaning}\n", "word")
-              self.add_text(self.sentane_box, f"{sentance}\n")
-              self.add_text(self.sentane_box, f"{self.sentane_meaning}\n\n", "muted")
+              self.add_text(self.sentence_box, f"{number}. {word} = {meaning}\n", "word")
+              self.add_text(self.sentence_box, f"{sentance}\n")
+              self.add_text(self.sentence_box, f"{sentance_meaning}\n\n", "muted")
 
    
 # everything quiz tab related
@@ -289,7 +308,7 @@ class Window():
         self.choice = StringVar()
         self.choice_buttons = []
         for i in range(4):
-             button = Radiobutton(self.quiz_frame, variable=self.choice, bg=SURFACE, fg=TEXT, selectcolor=BG, activebackground=SURFACE_HOVER, activeforeground=TEXT, fon=FONT_BODY, anchor=W, width=40, padx=10, highlightthickness=0)
+             button = Radiobutton(self.quiz_frame, variable=self.choice, bg=SURFACE, fg=TEXT, selectcolor=BG, activebackground=SURFACE_HOVER, activeforeground=TEXT, font=FONT_BODY, anchor=W, width=40, padx=10, highlightthickness=0)
              button.pack(pady=3,ipady=3)
              self.choice_buttons.append(button)
 
@@ -311,9 +330,9 @@ class Window():
         frame.pack(fill=BOTH, expand=True, padx=20, pady=4)
 
     def start_quiz(self):
-         for tab in (self.vocab_tab, self.sentance_tab, self.quiz_tab, self.progress_tab):
+         for tab in (self.vocab_tab, self.sentence_tab, self.quiz_tab, self.progress_tab):
               self.tabs.tab(tab, state="normal")
-         random.shuffle(self.quextions)
+         random.shuffle(self.questions)
          self.q_index = 0
          self.correct = 0
          self.attempted = 0
@@ -382,7 +401,7 @@ class Window():
               self.add_text(self.results_box, f"{number}. {question['question']}\n", "word")
               tag = "good" if guess == question["answer"] else "bad"
               self.add_text(self.results_box, f"Your answer: {guess}\n", tag)
-              self.add_text(self.results_boxm, f"Correct answer: {question['answer']}\n\n")
+              self.add_text(self.results_box, f"Correct answer: {question['answer']}\n\n")
 
 
 #a proggress tab
@@ -442,8 +461,8 @@ class Window():
          lesson_id = self.saved_ids[selected[0]]
 
          db = sqlite3.connect(DB_FILE)
-         scores = db.execute("SELECT score, total, taken FROM scored WHERE leson_id = ?", (lesson_id,)).fetchall()
-         words = db.execute("SELECT word, translation, sentance, sentance_translation FROM words WHERE lesson_id = ?", (lesson_id,)).fetchall()
+         scores = db.execute("SELECT score, total, taken FROM scores WHERE lesson_id = ?", (lesson_id,)).fetchall()
+         words = db.execute("SELECT word, translation, sentence, sentence_translation FROM words WHERE lesson_id = ?", (lesson_id,)).fetchall()
          db.close()
 
          self.clear_box(self.saved_box)
@@ -462,13 +481,13 @@ class Window():
 #setup database
     def setup_database(self):
          db = sqlite3.connect(DB_FILE)
-         db.execute("""CREATE TABLE IF NOT EXSIST lessons (
+         db.execute("""CREATE TABLE IF NOT EXISTS lessons (
          id INTEGER PRIMARY KEY AUTOINCREMENT,
          language TEXT, topic TEXT, created TEXT)""")
 
          columns = [row[1] for row in db.execute("PRAGMA table_info(lessons)")]
          if "difficulty" not in columns:
-              db.execute("ALTER TABLE lesson ADD COLUMN difficulty TEXT DEFAULT 'Easy'")
+              db.execute("ALTER TABLE lessons ADD COLUMN difficulty TEXT DEFAULT 'Easy'")
          db.execute("""CREATE TABLE IF NOT EXISTS words (
                         lesson_id INTEGER, word TEXT, translation TEXT,
                         sentence TEXT, sentence_translation TEXT)""")
@@ -499,7 +518,7 @@ class Window():
     def ask_gemini_json(self, prompt):
          client = genai.Client(api_key=API_KEY)
          response = client.models.generate_content(
-              modle = "gemini-3.5-flash-lite",
+              model = "gemini-3.5-flash-lite",
               contents=prompt,
               config={"response_mime_type": "application/json"}
          )
@@ -552,7 +571,7 @@ class Window():
         try:
             words = []
             for item in self.ask_gemini_json(prompt):
-                 row = tuple(str(item[key]).strip() for key in ("word", "translation", "sentance","sentance_translation"))
+                 row = tuple(str(item[key]).strip() for key in ("word", "translation", "sentence","sentence_translation"))
                  if all(row):
                       words.append(row)
             return words[:10] if len(words) >= 10 else None
