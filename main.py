@@ -9,7 +9,7 @@ import sqlite3
 import random
 
 
-API_KEY = os.environ.get("GEMINI_API_KEY")
+API_KEY = os.environ.get("GEMINI_API_KEY") # github would not let me commit with this in
 if not API_KEY:
      raise SystemExit("no key :(")
 
