@@ -151,26 +151,38 @@ class Window():
                 self.cont_buton.grid()
         
     def goto_main(self):
-        self.output.insert(END, "\nLoading words...")
-        #self.next_button.config
-        self.window.update_idletasks()
-
+        language = self.text_entery.get().strip()
+        topic = self.topic_box.get().strip()
+        if not language or not topic:
+            self.output.insert(END, "\nPick a language and a topic first")
+            return
+        self.language = language
+        self.topic = topic
         self.difficulty = self.difficulty_box.get()
 
+        self.output.insert(END, "\nLoading words and quiz...")
+        self.window.update_idletasks()
+
         words = self.get_words(self.language, self.topic, self.difficulty)
-        label = f"Learning: {self.language.title()}"
+        questions = self.get_quiz(words) if words else None
+        if not questions:
+            self.output.insert(END, "\nCouldn't make the lesson, press Continue to try again :(")
+            return
+
         self.words = words
+        self.questions = questions
         self.flash_index = 0
-        self.q_index = 0
+        self.session_id = self.save_lesson()
 
-        self.update_progress()
-
-        self.lang_lable.config(text=label)
+        self.lang_lable.config(text=f"Learning: {self.language.title()} - {self.topic.title()} ({self.difficulty})")
         self.start_screen.pack_forget()
         self.main_screen.pack(fill=BOTH, expand=True)
 
         self.show_flashcard()
-        self.show_question()
+        self.show_sentences()
+        self.start_quiz()
+        self.show_saved_list()
+        self.tabs.select(self.vocab_tab)
 
 
     
@@ -200,7 +212,7 @@ class Window():
          frame = Frame(parent, bg=BG)
          scrollbar = ttk.Scrollbar(frame, orient=VERTICAL)
          box = Text(frame, width=40, height=height, wrap=WORD, bg=SURFACE, fg=TEXT, relief=FLAT, font=FONT_BODY, padx=14, pady=12, highlightthickness=0, yscrollcommand=scrollbar.set, state=DISABLED)
-         scrollbar.congig(command=box.yview)
+         scrollbar.config(command=box.yview)
          scrollbar.pack(side=RIGHT, fill=Y)
          box.pack(side=LEFT, fill=BOTH, expand=True)
          box.tag_config("word", foreground=ACCENT, font=FONT_BOLD)
@@ -296,7 +308,7 @@ class Window():
 
         self.make_button(self.results_frame, "Try Again :3", self.start_quiz).pack(side=BOTTOM, pady=(4, 16), ipady=4)
         frame, self.results_box = self.make_text_box(self.results_frame, height=10)
-        frame.pack(fill=BOTH, expand=True, padx=20, padx=4)
+        frame.pack(fill=BOTH, expand=True, padx=20, pady=4)
 
     def start_quiz(self):
          for tab in (self.vocab_tab, self.sentance_tab, self.quiz_tab, self.progress_tab):
@@ -347,8 +359,9 @@ class Window():
          self.update_progress()
 
          if self.attempted == len(self.questions):
-              #save score
-              pass
+              self.save_score()
+              self.show_saved_list()
+              self.feedback.config(text=self.feedback.cget("text") + "\nPress Next to see your score")
 
     def next_question(self):
          if not self.answered:
@@ -358,7 +371,7 @@ class Window():
               self.q_index += 1
               self.show_question()
          else:
-              pass #show result
+              self.show_result()
 
     def show_result(self):
          self.quiz_frame.pack_forget()
@@ -367,7 +380,7 @@ class Window():
          self.clear_box(self.results_box)
          for number, (question, guess) in enumerate(zip(self.questions, self.user_answers), start=1):
               self.add_text(self.results_box, f"{number}. {question['question']}\n", "word")
-              tag = "good" if guess == question["answer"] else = "bad"
+              tag = "good" if guess == question["answer"] else "bad"
               self.add_text(self.results_box, f"Your answer: {guess}\n", tag)
               self.add_text(self.results_boxm, f"Correct answer: {question['answer']}\n\n")
 
@@ -466,10 +479,20 @@ class Window():
 
 
     def save_lesson(self):
-         pass
+         db = sqlite3.connect(DB_FILE)
+         cursor = db.execute("INSERT INTO lessons (language, topic, difficulty, created) VALUES (?, ?, ?, datetime('now', 'localtime'))",(self.language, self.topic, self.difficulty))
+         lesson_id = cursor.lastrowid
+         for word in self.words:
+              db.execute("INSERT INTO words VALUES (?, ?, ?, ?, ?)", (lesson_id, *word))
+         db.commit()
+         db.close()
+         return lesson_id
 
     def save_score(self):
-         pass
+         db = sqlite3.connect(DB_FILE)
+         db.execute("INSERT INTO scores VALUES (?, ?, ?, datetime('now', 'localtime'))",(self.session_id, self.correct, len(self.questions)))
+         db.commit()
+         db.close()
 
 #ask gemini stuff
 
