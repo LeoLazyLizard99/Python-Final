@@ -1,3 +1,7 @@
+# Language learning app for Python final.
+# By Florian Rabe
+# the style was made by Gemini AI, also some of the more complex logic and prompts were made with the help of gemini
+
 from tkinter import *
 from tkinter import ttk
 from google import genai
